@@ -1,0 +1,474 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Pocket Player</title>
+<meta name="claude:search" content="A video and music player for your own MP4 and MP3 files, with playlists, speeds up to 3x, keyboard shortcuts, theater mode, smooth animations, watch history and timestamped comments. Files are opened from your device and played in the browser.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@600&display=swap">
+<style>
+/* Layout: desktop is player beside a tabbed panel; phone is a pinned player, one panel at a time, tabs at the bottom */
+:root{--al:#8a5200;--ad:#f2ab3c;--bg:#d6d8db;--card:#e7e9eb;--fg:#1b1c1e;--mute:#565960;--line:#bfc2c7;--acc:var(--al);--on:#fff}
+:root[data-acc="green"]{--al:#2c7a2f;--ad:#83d27a}
+:root[data-acc="rose"]{--al:#b0295c;--ad:#f58bb0}
+:root[data-acc="mono"]{--al:#222;--ad:#eee}
+:root[data-acc="charcoal"]{--al:#3f3f3f;--ad:#3f3f3f}
+:root[data-acc="charcoal"] body{--ink:var(--fg);--slide:#a8a8a8;--on:#fff;--mark:#808080}
+:root[data-acc="charcoal"] .primary,:root[data-acc="charcoal"] nav button[aria-selected="true"]{box-shadow:inset 0 0 0 1px #8c8c8c}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#101010;--card:#1b1b1b;--fg:#eee;--mute:#a0a0a0;--line:#303030;--acc:var(--ad);--on:#141414;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#101010;--card:#1b1b1b;--fg:#eee;--mute:#a0a0a0;--line:#303030;--acc:var(--ad);--on:#141414;color-scheme:dark}
+*{box-sizing:border-box}
+body{--ink:var(--acc);--slide:var(--ad);--mark:var(--acc);background:var(--bg);color:var(--fg);font-family:Inter,system-ui,sans-serif}
+main{max-width:1200px;margin:auto;padding-top:16px;padding-bottom:16px;padding-left:16px;padding-right:16px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:grid;grid-template-columns:minmax(0,1fr) var(--sw,360px);gap:16px;align-items:start}
+main.theater{grid-template-columns:minmax(0,1fr)}
+header{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+h1,h2{font-family:"Space Grotesk",system-ui,sans-serif;margin:0;font-size:22px}h2{font-size:16px}
+#left,aside{min-width:0}
+button,select,input,textarea,.file{font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 12px;min-height:38px}
+button,.file,select,summary{cursor:pointer}
+.file{display:inline-flex;align-items:center}
+.primary{background:var(--acc);color:var(--on);border-color:var(--acc);font-weight:600}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.file input{position:absolute;opacity:0;width:1px;height:1px}.file:focus-within{outline:2px solid var(--ink)}
+#player{background:#000;color:#fff;border-radius:12px;overflow:hidden;display:flex;flex-direction:column;color-scheme:dark}
+#stage{position:relative;height:0;padding-top:56.25%;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+video{position:absolute;top:0;left:0;width:100%;height:100%;display:block;object-fit:contain}
+#over{position:absolute;top:0;right:0;bottom:0;left:0;display:grid;place-content:center;text-align:center;padding:16px;pointer-events:none;overflow-wrap:anywhere}
+#flash{position:absolute;top:10px;left:50%;transform:translateX(-50%);background:#000c;padding:4px 12px;border-radius:99px;pointer-events:none;white-space:nowrap}
+#bar{padding:4px 10px 10px;display:flex;flex-direction:column;gap:6px}
+#bar button,#bar select{background:#222;color:#fff;border-color:#333}
+input[type=range]{padding:0;border:0;background:none;accent-color:var(--mark)}
+#player input[type=range]{accent-color:var(--slide)}
+#seek{width:100%;min-height:28px}
+.ctl{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+#vol{width:90px}
+#time{font-variant-numeric:tabular-nums;font-size:13px;margin-right:auto}
+#player:fullscreen{border-radius:0}#player:fullscreen #stage{flex:1;height:auto;padding-top:0;min-height:0}
+#player.mini{position:fixed;top:auto;right:calc(12px + env(safe-area-inset-right,0px));bottom:calc(12px + env(safe-area-inset-bottom,0px));width:70vw;width:min(340px,70vw);margin:0;z-index:20;box-shadow:0 8px 30px #0008}
+#player.mini #bar>*:not(#seek):not(#transport),#player.mini #transport>*:not(#play):not(#miniBtn2){display:none}
+#miniBtn2{display:none}#player.mini #miniBtn2{display:block}
+nav{display:flex;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:4px;margin-bottom:10px}
+nav button{flex:1;border:0;font-size:12.5px;padding:6px 1px;color:var(--mute);min-width:0}
+nav button[aria-selected="true"]{background:var(--acc);color:var(--on);font-weight:600}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;max-height:440px;overflow:auto}
+li{display:flex;gap:6px;align-items:center;padding:7px 0;border-top:1px solid var(--line)}
+li .t{flex:1;min-width:0;overflow-wrap:anywhere;white-space:pre-wrap}
+li button{padding:2px 10px;font-size:13px}
+li .t.name{text-align:left;border:0;background:none;padding:0;font-size:14px}
+li.now .name{color:var(--ink);font-weight:600}li.gone .name{color:var(--mute)}
+.stamp{color:var(--ink);font-variant-numeric:tabular-nums}
+small,.hint{color:var(--mute);font-size:13px;margin:0}
+textarea{width:100%;min-height:72px;resize:vertical}
+.set{display:flex;justify-content:space-between;align-items:center;gap:12px;border-top:1px solid var(--line);padding-top:10px}
+.set>span{min-width:0}.set select{max-width:55%}.set input[type=checkbox]{width:22px;height:22px;min-height:0;accent-color:var(--mark)}
+dialog{background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:12px;max-width:min(520px,calc(100% - 32px))}
+dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:12px 0;font-size:14px}dt{font-weight:600}dd{margin:0}
+@media(max-width:820px){
+ main{display:flex;flex-direction:column;align-items:stretch;gap:12px;padding-top:10px;padding-bottom:84px;padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))}
+ #left{display:contents}
+ h1{font-size:19px}#helpBtn,#theater,#vol{display:none}
+ #player{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;margin-left:-16px;margin-right:-16px;margin-left:calc(-1 * max(16px,env(safe-area-inset-left,0px)));margin-right:calc(-1 * max(16px,env(safe-area-inset-left,0px)));border-radius:0}
+ #player:fullscreen{margin:0}
+ #transport{display:grid;grid-template-columns:repeat(5,1fr)}#transport button{min-height:48px;font-size:18px}
+ #player.mini #transport{grid-template-columns:1fr 1fr}
+ #extras{display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}#extras button,#extras select{width:100%;min-width:0;min-height:44px;padding-left:6px;padding-right:6px}#time{grid-column:1/-1;margin:0;text-align:center}
+ nav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));position:fixed;left:0;right:0;bottom:0;z-index:9;margin:0;border-radius:0;border-width:1px 0 0;padding:6px max(8px,env(safe-area-inset-right,0px)) calc(6px + env(safe-area-inset-bottom,0px)) max(8px,env(safe-area-inset-left,0px))}
+ nav button{min-height:48px;font-size:12px}
+ li button{min-height:40px;min-width:40px}input,textarea,select{font-size:16px}
+ ul{max-height:none}
+ #player.mini{position:fixed;margin:0;bottom:calc(76px + env(safe-area-inset-bottom,0px));border-radius:12px}
+}
+@media(max-height:500px){#player{position:relative;top:0}}
+@media(min-width:821px){
+ header{display:grid;grid-template-columns:minmax(0,1fr) var(--sw,360px);gap:16px}
+ header .row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}header .file{justify-content:center}header .row>*{white-space:nowrap;font-size:13px;padding-left:4px;padding-right:4px;margin:0}
+ #time{flex-basis:100%}#vol{width:70px}#speed{width:80px}
+ nav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
+}
+.line{display:flex;gap:8px}.line>input,.line>select{flex:1;min-width:0}.line>button{margin-left:0}
+#choices{display:flex;flex-direction:column;margin:12px 0}#choices button{margin-bottom:6px;text-align:left}
+#pick form{margin-top:8px}
+li.group{font-weight:600;border-top:0;padding-top:12px}
+#list li,#history li:not(.group):not(.hint){flex-wrap:wrap;justify-content:flex-end}#list li .name,#history li .name{flex-basis:100%}#history small{margin-right:auto}
+#list li.hint{justify-content:flex-start}
+main.noside{grid-template-columns:minmax(0,1fr)}main.noside aside{display:none}
+#player:fullscreen{position:relative}
+#player:fullscreen #bar{position:absolute;left:0;right:0;bottom:0;background:#000b}
+#player:fullscreen.idle #bar{display:none}#player:fullscreen.idle{cursor:none}
+/* Fullscreen keeps only the essentials, in one row under the seek bar */
+#player:fullscreen #bar{flex-direction:row;flex-wrap:wrap;align-items:center;padding-bottom:10px}
+#player:fullscreen.idle #bar{display:none}
+#player:fullscreen #seek{flex-basis:100%;margin:0}
+#player:fullscreen #bar #transport,#player:fullscreen #bar #extras{display:contents}
+#player:fullscreen #prev,#player:fullscreen #next,#player:fullscreen #mute,#player:fullscreen #vol,#player:fullscreen #miniBtn,#player:fullscreen #pip,#player:fullscreen #theater{display:none}
+#player:fullscreen #bar button,#player:fullscreen #bar select{flex:none;width:auto;min-width:42px;min-height:42px;margin:0;padding-left:6px;padding-right:6px;background:none;border-color:transparent}
+#player:fullscreen #bar #time{flex:1;width:auto;margin:0;text-align:center;white-space:nowrap}
+#player:fullscreen #bar #speed{width:56px;min-width:56px}
+#player:fullscreen #bar{gap:2px;padding-left:8px;padding-right:8px}
+#player:fullscreen #bar #time{font-size:12px}
+#spdPanel{position:fixed;left:0;right:0;top:0;bottom:0;z-index:30;display:flex;align-items:flex-end;justify-content:center;color:var(--fg)}
+#spdBack{position:absolute;left:0;right:0;top:0;bottom:0;background:rgba(0,0,0,.45)}
+#spdBox{position:relative;width:100%;max-width:400px;background:var(--card);border-radius:16px 16px 0 0;padding:16px 16px 16px;padding-bottom:calc(16px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:14px}
+#spdVal{font-size:20px;font-variant-numeric:tabular-nums}
+#spdBox .line{align-items:center}#spdBox .line button{min-width:44px;min-height:44px;font-size:20px}#spdRange{min-height:44px}
+#spdChips{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+#spdChips button{padding-left:2px;padding-right:2px;min-height:44px;font-variant-numeric:tabular-nums}
+#spdChips button[aria-pressed="true"]{background:var(--acc);color:var(--on);border-color:var(--acc);font-weight:600}
+#transport button{white-space:nowrap}@media(max-width:820px){#transport button{font-size:16px;padding-left:2px;padding-right:2px}}
+aside{position:relative}
+#grip{display:none}
+@media(min-width:821px){#grip{display:block;position:absolute;left:-13px;top:0;bottom:0;width:10px;cursor:col-resize;touch-action:none;border-radius:5px}
+ #grip:hover,#grip:focus-visible,#grip.drag{background:var(--line)}main.noside #grip{display:none}}
+/* Tab bar stays blackish in light and dark themes */
+nav{background:#141414;border-color:#2a2a2a}
+nav button{background:transparent;color:#a8a8a8}
+nav button[aria-selected="true"],:root[data-acc] nav button[aria-selected="true"]{background:#383838;color:#fff;box-shadow:inset 0 0 0 1px #8c8c8c}
+nav button:focus-visible{outline-color:#cfcfcf}
+/* Dim progress bar: dark track, soft grey fill */
+#seek{-webkit-appearance:none;appearance:none;background:transparent;height:28px;min-height:28px;margin:0;cursor:pointer}
+#seek::-webkit-slider-runnable-track{height:5px;border-radius:3px;background:linear-gradient(to right,#7a7a7a var(--p,0%),#2b2b2b var(--p,0%))}
+#seek::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:14px;height:14px;margin-top:-4.5px;border:0;border-radius:50%;background:#a5a5a5}
+#seek::-moz-range-track{height:5px;border-radius:3px;background:#2b2b2b}
+#seek::-moz-range-progress{height:5px;border-radius:3px;background:#7a7a7a}
+#seek::-moz-range-thumb{width:14px;height:14px;border:0;border-radius:50%;background:#a5a5a5}
+#seek:focus-visible{outline-color:#8c8c8c}
+/* Calmer bars: low contrast, nothing bright */
+#seek::-webkit-slider-runnable-track{background:linear-gradient(to right,#5c5c5c var(--p,0%),#222 var(--p,0%))}
+#seek::-webkit-slider-thumb{background:#7a7a7a;width:12px;height:12px;margin-top:-3.5px}
+#seek::-moz-range-track{background:#222}#seek::-moz-range-progress{background:#5c5c5c}#seek::-moz-range-thumb{background:#7a7a7a;width:12px;height:12px}
+#bar button,#bar select{background:#1a1a1a;border-color:#262626;color:#b4b4b4}
+#time{color:#9a9a9a}
+#player input[type=range]#vol{accent-color:#6a6a6a}
+nav{background:#101010;border-color:#1f1f1f}
+nav button{color:#7e7e7e}
+nav button[aria-selected="true"],:root[data-acc] nav button[aria-selected="true"]{background:#242424;color:#cfcfcf;box-shadow:none}
+/* Progress bar and volume only appear on hover (or briefly after a touch) */
+#seek,#vol{opacity:0;pointer-events:none;transition:opacity .15s}
+#player.show #seek,#player.show #vol,#seek:focus-visible,#vol:focus-visible,#player:fullscreen #seek,#player:fullscreen #vol,#player.mini #seek{opacity:1;pointer-events:auto}
+@media(hover:hover){#player:hover #seek,#player:hover #vol{opacity:1;pointer-events:auto}}
+@media(prefers-reduced-motion:reduce){#seek,#vol{transition:none}}
+/* On a computer the two control rows share one row under the progress bar */
+@media(min-width:821px){
+ #bar{flex-direction:row;flex-wrap:wrap;align-items:center;gap:4px}
+ #seek{flex-basis:100%}
+ #bar #transport,#bar #extras{display:contents}
+ #bar #time{flex:1 1 auto;flex-basis:auto;min-width:70px;margin:0;text-align:center;white-space:nowrap;font-size:12px}
+ #bar button{padding-left:6px;padding-right:6px;min-height:36px}
+ #bar #speed{width:auto;min-width:44px}
+ #vol{width:56px}
+ #bar{gap:3px;padding-left:8px;padding-right:8px}
+}
+/* On a computer the controls float over the video and fade after 2.5 seconds, like full screen */
+@media(min-width:821px){
+ #player:not(.mini):not(:fullscreen){position:relative}
+ #player:not(.mini):not(:fullscreen) #bar{position:absolute;left:0;right:0;bottom:0;padding-top:22px;background:linear-gradient(to top,rgba(0,0,0,.85),rgba(0,0,0,0));transition:opacity .2s}
+ #player:not(.mini) #seek,#player:not(.mini) #vol{opacity:1;pointer-events:auto}
+ #player.idle:not(.mini):not(:fullscreen) #bar{opacity:0;pointer-events:none}
+ #player.idle:not(.mini){cursor:none}
+}
+/* On a computer the tab bar sits at the top of the sidebar and follows the theme instead of staying black */
+@media(min-width:821px){
+ nav{background:var(--card);border-color:var(--line)}
+ nav button{color:var(--mute)}
+ nav button[aria-selected="true"],:root[data-acc] nav button[aria-selected="true"]{background:var(--bg);color:var(--fg);box-shadow:inset 0 0 0 1px var(--line)}
+ nav button:focus-visible{outline-color:var(--ink)}
+}
+/* Older phone browsers lack flex gap */
+@supports not (aspect-ratio:1){
+ .row>*,.ctl>*,header>*{margin:3px}
+ #transport>*,#extras>*{margin:0}
+ .card>*+*,#bar>*+*{margin-top:10px}
+ li>*+*,nav button+button,.set>*+*{margin-left:6px}
+}
+@media(max-width:380px){#bar{padding-left:6px;padding-right:6px}.ctl{gap:4px}#extras button,#extras select{padding-left:2px;padding-right:2px}}
+/* Motion: sliding pill tabs, pill-morphing buttons, glow, theater mode */
+button{transition:transform .12s ease,border-radius .25s ease,background-color .2s,border-color .2s,color .2s}
+button:active{transform:scale(.94)}
+@media(hover:hover){#bar button:hover,#spdChips button:hover{border-radius:99px}}
+#bar #play{border-radius:99px;min-width:56px}
+#play.pop{animation:pop .4s cubic-bezier(.3,1.6,.5,1)}
+@keyframes pop{0%{transform:scale(.7)}100%{transform:scale(1)}}
+#ping{position:absolute;left:50%;top:50%;width:64px;height:64px;margin:-32px 0 0 -32px;border-radius:50%;background:#000a;color:#fff;display:grid;place-items:center;font-size:26px;pointer-events:none;opacity:0}
+#ping.go{animation:ping .6s ease-out}
+#player.mini #ping{display:none}
+@keyframes ping{0%{opacity:.9;transform:scale(.7)}100%{opacity:0;transform:scale(1.6)}}
+#flash{animation:pillIn .28s cubic-bezier(.2,.9,.3,1.3)}
+@keyframes pillIn{from{opacity:0;transform:translate(-50%,-10px) scale(.8)}}
+nav{--pillbg:#242424;--pillring:none}
+nav button{position:relative;z-index:1;border-radius:99px;transition:color .25s,transform .12s}
+nav button[aria-selected="true"],:root[data-acc] nav button[aria-selected="true"]{background:transparent!important;box-shadow:none!important}
+#pill{position:absolute;left:0;top:0;width:0;height:0;border-radius:99px;background:var(--pillbg);box-shadow:var(--pillring);pointer-events:none;z-index:0;transition:transform .4s cubic-bezier(.3,1.35,.5,1),width .4s cubic-bezier(.3,1.35,.5,1)}
+#pill.snap{transition:none}
+@media(min-width:821px){nav{position:relative;--pillbg:var(--bg);--pillring:inset 0 0 0 1px var(--line)}}
+section[data-tab]{animation:rise .28s ease}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}}
+li.now .name::before{content:"";display:inline-block;width:8px;height:8px;margin-right:8px;border-radius:50%;background:var(--ink);animation:glow 1.8s ease-in-out infinite}
+@keyframes glow{0%,100%{box-shadow:0 0 0 0 transparent;opacity:.6}50%{box-shadow:0 0 8px 3px var(--ink);opacity:1}}
+#seek::-webkit-slider-thumb{transition:transform .15s}#seek:hover::-webkit-slider-thumb{transform:scale(1.5)}
+#player.mini{right:auto;left:calc(12px + env(safe-area-inset-left,0px));animation:miniIn .4s cubic-bezier(.2,.9,.3,1.1)}
+#player.mini.leaving{animation:miniOut .3s ease-in forwards}
+@keyframes miniIn{from{opacity:0;transform:translateX(-120%) scale(.9)}}
+@keyframes miniOut{to{opacity:0;transform:translateX(-120%) scale(.9)}}
+dialog[open]{animation:dlg .25s cubic-bezier(.2,.9,.3,1.2)}
+@keyframes dlg{from{opacity:0;transform:scale(.92) translateY(8px)}}
+dialog::backdrop{animation:fade .25s}
+@keyframes fade{from{opacity:0}}
+#spdPanel:not([hidden]) #spdBox{animation:sheet .3s cubic-bezier(.2,.9,.3,1)}
+#spdPanel:not([hidden]) #spdBack{animation:fade .25s}
+@keyframes sheet{from{transform:translateY(100%)}}
+#spdChips button{border-radius:99px}
+#bar #theater[aria-pressed="true"]{background:#2e2e2e;color:#fff;border-radius:99px}
+/* Theater mode: wide black stage, sidebar drops below */
+#left{transition:background-color .45s}
+@media(min-width:821px){
+ main.theater{max-width:none;padding-left:0;padding-right:0;padding-top:0}
+ main.theater>header,main.theater>aside{width:100%;max-width:1200px;margin-left:auto;margin-right:auto;padding-left:16px;padding-right:16px}
+ main.theater>header{padding-top:16px}
+ main.theater #left{background:#000;padding-bottom:12px}
+ main.theater #player{max-width:1600px;margin:0 auto;border-radius:0;animation:theaterIn .5s cubic-bezier(.2,.9,.3,1)}
+ main.theater #stage{padding-top:0;height:min(56.25vw,calc(100vh - 120px))}
+ main.theater #grip{display:none}
+}
+@keyframes theaterIn{from{opacity:.4;transform:scale(.95)}}
+#bar #time{font-weight:700!important;font-size:15px!important;letter-spacing:.03em;color:var(--fg)!important}
+@media(min-width:821px){#player:not(.mini) #bar #time{color:#fff!important;text-shadow:0 1px 3px #000a}}
+#player:fullscreen #bar #time{color:#fff!important;font-size:16px!important}
+#player.mini #bar #time{font-size:13px!important}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+</style>
+<main id="app">
+<header><h1>Pocket Player</h1>
+<div class="row"><label class="file primary">Open files<input id="files" type="file" multiple accept="audio/*,video/*,.mp3,.mp4"></label>
+<button id="side" aria-pressed="false">Hide sidebar</button><button id="helpBtn">Shortcuts (?)</button></div></header>
+<div id="left">
+<div id="player">
+<div id="stage"><video id="v" playsinline></video><div id="over">Open MP4 or MP3 files to start</div><div id="flash" hidden></div><div id="ping" aria-hidden="true"></div></div>
+<div id="bar">
+<input id="seek" type="range" min="0" max="1000" value="0" step="1" aria-label="Seek">
+<div class="ctl" id="transport"><button id="prev" aria-label="Previous">⏮</button><button id="back" aria-label="Skip back">↺</button><button id="play" aria-label="Play or pause">▶</button><button id="fwd" aria-label="Skip forward">↻</button><button id="next" aria-label="Next">⏭</button><button id="miniBtn2">Expand</button></div>
+<div class="ctl" id="extras"><span id="time">0:00 / 0:00</span>
+<button id="mute" aria-label="Mute">🔊</button><input id="vol" type="range" min="0" max="1" step="0.05" value="1" aria-label="Volume">
+<button id="speed" aria-label="Playback speed">1x</button>
+<button id="miniBtn">Mini</button><button id="pip">PiP</button><button id="theater">Theater</button><button id="full" aria-label="Fullscreen">⛶</button></div>
+</div></div>
+<div id="spdPanel" hidden><div id="spdBack"></div><div id="spdBox" role="dialog" aria-label="Playback speed">
+<div class="row"><strong>Playback speed</strong><strong id="spdVal">1x</strong></div>
+<div class="line"><button id="spdMinus" aria-label="Slower">−</button><input id="spdRange" type="range" min="0.25" max="3" step="0.05" value="1" aria-label="Speed"><button id="spdPlus" aria-label="Faster">+</button></div>
+<div id="spdChips"></div>
+<div class="row"><button id="spdReset">Normal (1x)</button><button id="spdClose" class="primary">Done</button></div>
+</div></div>
+</div>
+<aside><div id="grip" role="separator" aria-orientation="vertical" aria-label="Resize sidebar" tabindex="0" title="Drag to resize, double-click to reset"></div>
+<nav role="tablist"><span id="pill" aria-hidden="true"></span><button role="tab" data-go="queue">Playlists</button><button role="tab" data-go="fav">Favourites</button><button role="tab" data-go="notes">Comments</button><button role="tab" data-go="past">History</button><button role="tab" data-go="prefs">Settings</button></nav>
+<section class="card" data-tab="queue"><div class="row"><h2>Playlists</h2><div class="row"><button id="shuffle">Shuffle</button><button id="repeat">Repeat: off</button></div></div>
+<form id="newForm" class="line"><input id="newName" aria-label="New playlist name" placeholder="New playlist name" maxlength="40" autocomplete="off"><button>Create</button></form>
+<div class="line"><select id="view" aria-label="Choose playlist"></select><button id="delPl">Delete</button></div>
+<input id="search" type="search" aria-label="Search playlist" placeholder="Search playlist">
+<ul id="list"></ul></section>
+<section class="card" data-tab="fav"><h2>Favourites</h2><ul id="favs"></ul></section>
+<section class="card" data-tab="notes"><div class="row"><h2 id="cTitle">Comments</h2><select id="sort" aria-label="Sort comments"><option value="new">Newest first</option><option value="time">By video time</option></select></div>
+<form id="form"><textarea id="text" aria-label="Comment" placeholder="Add a comment at the current time"></textarea><div class="row"><small>Saved only in this browser.</small><button class="primary">Comment</button></div></form>
+<ul id="comments"></ul></section>
+<section class="card" data-tab="past"><div class="row"><h2>History</h2><button id="clear">Clear all</button></div><ul id="history"></ul></section>
+<section class="card" data-tab="prefs"><h2>Settings</h2>
+<label class="set"><span>Theme</span><select id="s-theme"><option value="system">System</option><option value="dark">Dark</option><option value="light">Light</option></select></label>
+<label class="set"><span>Accent colour</span><select id="s-acc"><option value="charcoal">Charcoal</option><option value="amber">Amber</option><option value="green">Green</option><option value="rose">Rose</option><option value="mono">Black and white</option></select></label>
+<label class="set"><span>Default speed</span><select id="s-speed"></select></label>
+<label class="set"><span>Press and hold speed</span><select id="s-hold"><option value="2">2x</option><option value="2.5">2.5x</option><option value="3">3x</option></select></label>
+<label class="set"><span>Skip length</span><select id="s-skip"><option value="5">5 seconds</option><option value="10">10 seconds</option><option value="15">15 seconds</option><option value="30">30 seconds</option><option value="60">1 minute</option></select></label>
+<label class="set"><span>Play next automatically</span><input id="s-auto" type="checkbox"></label>
+<label class="set"><span>Resume where I stopped</span><input id="s-resume" type="checkbox"></label>
+<label class="set"><span>Sleep timer</span><select id="s-sleep"><option value="0">Off</option><option value="5">5 minutes</option><option value="10">10 minutes</option><option value="15">15 minutes</option><option value="20">20 minutes</option><option value="30">30 minutes</option><option value="45">45 minutes</option><option value="60">1 hour</option><option value="90">1.5 hours</option><option value="120">2 hours</option><option value="180">3 hours</option><option value="end">End of this file</option><option value="custom">Custom</option></select></label>
+<label class="set" id="customRow" hidden><span>Minutes</span><input id="s-mins" type="number" min="1" max="720" inputmode="numeric" placeholder="e.g. 25"></label>
+<small id="sleepNote" hidden></small>
+<small>On the video: tap to play or pause, double-tap a side to skip, hold to speed up.</small>
+<button id="keys">Keyboard shortcuts</button><button id="wipe">Delete all comments</button>
+</section>
+</aside>
+</main>
+<dialog id="pick"><h2>Add to playlist</h2><div id="choices"></div>
+<form id="pickForm" class="line"><input id="pickName" aria-label="New playlist name" placeholder="New playlist name" maxlength="40" autocomplete="off"><button>Create and add</button></form>
+<form method="dialog"><button>Done</button></form></dialog>
+<dialog id="help"><h2>Keyboard shortcuts</h2><dl>
+<dt>K or Space</dt><dd>Play or pause</dd><dt>J / L or ← / →</dt><dd>Back or forward by your skip length</dd><dt>↑ / ↓</dt><dd>Volume up or down</dd><dt>M</dt><dd>Mute</dd><dt>F</dt><dd>Fullscreen</dd><dt>T</dt><dd>Theater mode</dd><dt>I</dt><dd>Mini player</dd><dt>Home / End</dt><dd>Start or end</dd><dt>, / .</dt><dd>Step one frame while paused</dd><dt>&lt; / &gt;</dt><dd>Slower or faster</dd><dt>Shift+N / Shift+P</dt><dd>Next or previous</dd><dt>/</dt><dd>Search playlist</dd><dt>Esc</dt><dd>Close mini player or this list</dd></dl>
+<form method="dialog"><button>Close</button></form></dialog>
+<script>
+const $=id=>document.getElementById(id),v=$('v');
+const load=(k,d)=>{try{const x=JSON.parse(localStorage.getItem('reel.'+k));return x===null?d:x}catch(e){return d}};
+const save=(k,x)=>{try{localStorage.setItem('reel.'+k,JSON.stringify(x))}catch(e){}};
+let all=[],pls=load('pls',[]),view='all',playing='all',favs=load('fav',[]),hist=load('hist',[]),notes=load('notes',{}),cur=null,repeat=0,lastSave=0,timer;
+const set=Object.assign({theme:'system',acc:'charcoal',speed:1,hold:2,skip:10,auto:true,resume:true},load('set',{}));
+if(set.v!==2){set.v=2;set.acc='charcoal'}
+let sleeper,stopAtEnd=false;
+const root=document.documentElement,hostTheme=root.getAttribute('data-theme');
+const urls={};
+const items=k=>k==='all'?all:k==='fav'?favs:((pls.find(p=>p.id===k)||{}).items||[]);
+const fmt=s=>{s=Math.floor(s||0);const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=String(s%60).padStart(2,'0');return h?h+':'+String(m).padStart(2,'0')+':'+x:m+':'+x};
+const flash=t=>{const f=$('flash');f.textContent=t;f.style.animation='none';void f.offsetWidth;f.style.animation='';f.hidden=false;clearTimeout(timer);timer=setTimeout(()=>f.hidden=true,1400)};
+const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e};
+const btn=(text,label,fn,cls)=>{const b=el('button',text,cls);b.type='button';b.setAttribute('aria-label',label);b.onclick=fn;return b};
+
+const isFav=id=>favs.some(f=>f.id===id);
+function heart(it){const on=isFav(it.id),b=btn(on?'♥':'♡',(on?'Remove from':'Add to')+' favourites: '+it.name,()=>{favs=on?favs.filter(f=>f.id!==it.id):[...favs,{id:it.id,name:it.name}];save('fav',favs);drawList();drawHist();drawFavs()});b.setAttribute('aria-pressed',on);return b}
+function drawFavs(){const u=$('favs');u.textContent='';
+ favs.forEach(it=>{const ok=urls[it.id],li=el('li',null,(cur&&it.id===cur.id?'now ':'')+(ok?'':'gone'));
+  li.append(btn(it.name+(ok?'':' (open again to play)'),'Play '+it.name,()=>ok?start(it,'fav'):$('files').click(),'t name'),heart(it));u.append(li)});
+ if(!favs.length)u.append(el('li','Tap ♡ beside a file to keep it here.','hint'))}
+function drawList(){const u=$('list'),q=$('search').value.toLowerCase(),list=items(view);u.textContent='';
+ const sel=$('view');sel.textContent='';[{id:'all',name:'All opened files',items:all},...pls].forEach(p=>{const o=el('option',p.name+' ('+p.items.length+')');o.value=p.id;sel.append(o)});sel.value=view;
+ $('delPl').hidden=view==='all';
+ list.forEach((it,i)=>{if(!it.name.toLowerCase().includes(q))return;const ok=urls[it.id],li=el('li',null,(cur&&it.id===cur.id?'now ':'')+(ok?'':'gone'));
+  const move=d=>{const j=i+d;if(j<0||j>=list.length)return;[list[i],list[j]]=[list[j],list[i]];keep()};
+  li.append(btn(it.name+(ok?'':' (open again to play)'),'Play '+it.name,()=>ok?start(it,view):$('files').click(),'t name'),heart(it),btn('+','Add to playlist',()=>pick(it)),btn('↑','Move up',()=>move(-1)),btn('↓','Move down',()=>move(1)),btn('✕','Remove',()=>{list.splice(i,1);if(view==='all'){if(cur&&cur.id===it.id)stop();URL.revokeObjectURL(urls[it.id]);delete urls[it.id]}keep()}));u.append(li)});
+ if(!list.length)u.append(el('li',view==='all'?'Nothing here yet. Use Open files.':'This playlist is empty. Tap + on a file to add it, or use Open files now.','hint'))}
+function keep(){save('pls',pls);drawList();drawFavs()}
+function create(name){name=name.trim();if(!name)return null;const p={id:'p'+Date.now(),name,items:[]};pls.push(p);return p}
+let picked=null;
+function drawChoices(){const box=$('choices');box.textContent='';
+ pls.forEach(p=>{const has=p.items.some(x=>x.id===picked.id);box.append(btn((has?'✓ ':'')+p.name,(has?'Remove from ':'Add to ')+p.name,()=>{has?p.items.splice(p.items.findIndex(x=>x.id===picked.id),1):p.items.push({id:picked.id,name:picked.name});keep();drawChoices()}))});
+ if(!pls.length)box.append(el('p','No playlists yet. Name your first one below.','hint'))}
+function pick(it){picked=it;$('pickName').value='';drawChoices();$('pick').showModal()}
+const isAudio=n=>/\.(mp3|m4a|aac|wav|ogg|oga|flac|opus)$/i.test(n);
+let forgotten=null;
+function drawHist(){const u=$('history');u.textContent='';
+ [['Videos',false],['Music',true]].forEach(([title,audio])=>{const group=hist.filter(h=>isAudio(h.name)===audio);
+  u.append(el('li',title+' ('+group.length+')','group'));
+  group.forEach(h=>{const li=el('li');li.append(btn(h.name,'Play '+h.name,()=>{urls[h.id]?start({id:h.id,name:h.name},'all'):flash('Open that file again to resume')},'t name'),el('small',fmt(h.pos)+' · '+new Date(h.at).toLocaleDateString()),heart(h),
+   btn('✕','Delete '+h.name+' from history',()=>{if(cur&&cur.id===h.id)forgotten=h.id;hist=hist.filter(x=>x.id!==h.id);save('hist',hist);drawHist()}));u.append(li)});
+  if(!group.length)u.append(el('li',audio?'Played songs appear here.':'Played videos appear here.','hint'))})}
+function drawNotes(){const u=$('comments');u.textContent='';const all=cur?(notes[cur.id]||[]):[];
+ $('cTitle').textContent='Comments ('+all.length+')';
+ [...all].sort((a,b)=>$('sort').value==='time'?a.t-b.t:b.at-a.at).forEach(n=>{const li=el('li');
+  li.append(btn(fmt(n.t),'Jump to '+fmt(n.t),()=>{v.currentTime=n.t},'stamp'),el('span',n.text,'t'),btn('👍 '+(n.likes||0),'Like',()=>{n.likes=(n.likes||0)+1;save('notes',notes);drawNotes()}),btn('✕','Delete comment',()=>{notes[cur.id]=all.filter(x=>x!==n);save('notes',notes);drawNotes()}));u.append(li)});
+ if(!all.length)u.append(el('li',cur?'No comments on this file yet.':'Open a file to comment on it.','hint'))}
+function remember(){if(!cur||cur.id===forgotten)return;const done=v.duration&&v.currentTime>v.duration-5;
+ hist=[{id:cur.id,name:cur.name,pos:done?0:v.currentTime,at:Date.now()},...hist.filter(h=>h.id!==cur.id)].slice(0,30);save('hist',hist);drawHist()}
+
+function start(it,from){remember();playing=from;forgotten=null;cur={id:it.id,name:it.name,url:urls[it.id]};it=cur;const old=hist.find(h=>h.id===it.id);
+v.src=it.url;v.playbackRate=v.defaultPlaybackRate=speedNow;
+ v.onloadedmetadata=()=>{if(set.resume&&old&&old.pos>5&&old.pos<v.duration-5){v.currentTime=old.pos;flash('Resumed at '+fmt(old.pos))}over()};
+ v.play().catch(()=>{});
+ if('mediaSession'in navigator&&window.MediaMetadata)navigator.mediaSession.metadata=new MediaMetadata({title:it.name});
+ over();drawList();drawFavs();drawNotes()}
+function stop(){cur=null;v.pause();v.removeAttribute('src');v.load();over();drawNotes()}
+function over(){$('over').textContent=!cur?'Open MP4 or MP3 files to start':(/\.mp3$/i.test(cur.name)||(v.readyState&&!v.videoWidth))?'♫ '+cur.name:''}
+function step(d,auto){const p=items(playing).filter(x=>urls[x.id]);if(!p.length)return;const at=p.findIndex(x=>cur&&x.id===cur.id);let i=at+d;if(auto&&i>=p.length&&repeat!==1)return;start(p[(i+p.length)%p.length],playing)}
+const toggle=()=>{if(!cur){$('files').click();return}v.paused?v.play().catch(()=>flash("Can't play this file")):v.pause()};
+const seekBy=s=>{if(v.duration){v.currentTime=Math.min(v.duration,Math.max(0,v.currentTime+s));flash((s>0?'+':'')+Math.round(s*100)/100+'s')}};
+const volume=d=>{v.muted=false;v.volume=Math.min(1,Math.max(0,Math.round((v.volume+d)*20)/20));flash('Volume '+Math.round(v.volume*100)+'%')};
+const speeds=[.25,.5,.75,1,1.25,1.5,1.75,2,2.25,2.5,2.75,3],chipVals=[.25,.5,.75,1,1.25,1.5,1.75,2,2.5,3];
+let speedNow=set.speed;
+const fmtS=x=>(Math.round(x*100)/100)+'x';
+speeds.forEach(x=>{const o=el('option',x+'x');o.value=x;$('s-speed').append(o)});
+const chips=chipVals.map(x=>{const b=btn(fmtS(x),'Speed '+fmtS(x),()=>setSpeed(x,true));$('spdChips').append(b);return [x,b]});
+const showSpeed=()=>{$('speed').textContent=fmtS(speedNow);$('spdVal').textContent=fmtS(speedNow);$('spdRange').value=speedNow;chips.forEach(([x,b])=>b.setAttribute('aria-pressed',x===speedNow))};
+const setSpeed=(x,quiet)=>{x=Math.min(3,Math.max(.25,Math.round(x*20)/20));speedNow=x;v.playbackRate=v.defaultPlaybackRate=x;showSpeed();if(!quiet)flash(fmtS(x))};
+const faster=d=>setSpeed(speedNow+d*.25);
+const spd=o=>{$('spdPanel').hidden=!o;if(o){showSpeed();wake()}};
+$('speed').onclick=()=>spd(true);$('spdBack').onclick=$('spdClose').onclick=()=>spd(false);
+$('spdMinus').onclick=()=>setSpeed(speedNow-.05,true);$('spdPlus').onclick=()=>setSpeed(speedNow+.05,true);
+$('spdReset').onclick=()=>setSpeed(1,true);$('spdRange').oninput=e=>setSpeed(+e.target.value,true);
+setSpeed(speedNow,true);
+const full=()=>{if(document.fullscreenElement)document.exitFullscreen();else if($('player').requestFullscreen)$('player').requestFullscreen().catch(()=>flash('Fullscreen is not available here'));else if(v.webkitEnterFullscreen)v.webkitEnterFullscreen();else flash('Fullscreen is not available here')};
+const skip=d=>seekBy(d*set.skip);
+const mini=()=>{const p=$('player'),w=()=>{if(typeof wake==='function')wake()};if(p.classList.contains('mini')){if(p.classList.contains('leaving'))return;p.classList.add('leaving');const end=e=>{if(e.target!==p)return;p.removeEventListener('animationend',end);p.classList.remove('mini','leaving');w()};p.addEventListener('animationend',end);return}p.classList.add('mini');w()};
+const theater=(on,quiet)=>{on=typeof on==='boolean'?on:!$('app').classList.contains('theater');$('app').classList.toggle('theater',on);$('theater').setAttribute('aria-pressed',on);save('theater',on);if(on&&!quiet)scrollTo({top:0,behavior:'smooth'})};
+const ping=t=>{const e=$('ping');e.textContent=t;e.classList.remove('go');void e.offsetWidth;e.classList.add('go')};
+const popBtn=()=>{const b=$('play');b.classList.remove('pop');void b.offsetWidth;b.classList.add('pop')};
+
+$('files').onchange=e=>{let first=null;const target=view==='all'?null:pls.find(p=>p.id===view);
+ for(const f of e.target.files){const id=f.name+'|'+f.size,it={id,name:f.name};if(!urls[id])urls[id]=URL.createObjectURL(f);if(!all.some(x=>x.id===id))all.push(it);if(target&&!target.items.some(x=>x.id===id))target.items.push({id,name:f.name});first=first||it}
+ e.target.value='';keep();if(first&&(!cur||v.paused))start(first,view)};
+$('view').onchange=e=>{view=e.target.value;drawList()};
+$('newForm').onsubmit=e=>{e.preventDefault();const p=create($('newName').value);if(!p){flash('Type a playlist name');$('newName').focus();return}$('newName').value='';view=p.id;keep()};
+$('pickForm').onsubmit=e=>{e.preventDefault();const p=create($('pickName').value);if(!p)return;p.items.push({id:picked.id,name:picked.name});$('pickName').value='';keep();drawChoices()};
+$('play').onclick=toggle;$('back').onclick=()=>skip(-1);$('fwd').onclick=()=>skip(1);$('miniBtn2').onclick=mini;$('keys').onclick=()=>$('help').showModal();$('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);
+$('mute').onclick=()=>v.muted=!v.muted;$('vol').oninput=e=>{v.muted=false;v.volume=+e.target.value};
+$('full').onclick=full;$('miniBtn').onclick=mini;$('theater').onclick=theater;
+$('pip').onclick=()=>{if(document.pictureInPictureElement)document.exitPictureInPicture();else if(v.requestPictureInPicture)v.requestPictureInPicture().catch(()=>flash('Picture-in-picture is not available'));else flash('Picture-in-picture is not available')};
+$('seek').oninput=e=>{$('seek').style.setProperty('--p',e.target.value/10+'%');if(v.duration)v.currentTime=e.target.value/1000*v.duration};
+v.onplay=()=>{$('play').textContent='⏸';popBtn();if(cur)ping('▶')};v.onpause=()=>{$('play').textContent='▶';popBtn();if(cur)ping('⏸');remember()};
+v.ontimeupdate=v.ondurationchange=()=>{$('time').textContent=fmt(v.currentTime)+' / '+fmt(v.duration);$('seek').value=v.duration?v.currentTime/v.duration*1000:0;$('seek').style.setProperty('--p',$('seek').value/10+'%');if(!v.paused&&Date.now()-lastSave>5000){lastSave=Date.now();remember()}};
+v.onvolumechange=()=>{$('mute').textContent=v.muted||!v.volume?'🔇':'🔊';$('vol').value=v.muted?0:v.volume};
+v.onended=()=>{remember();if(stopAtEnd){resetSleep();flash('Sleep timer ended');return}if(repeat===2){v.currentTime=0;v.play()}else if(set.auto)step(1,true)};
+v.onerror=()=>{if(cur)flash("This browser can't play that file's format")};
+$('shuffle').onclick=()=>{const list=items(view);for(let i=list.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[list[i],list[j]]=[list[j],list[i]]}keep()};
+$('repeat').onclick=e=>{repeat=(repeat+1)%3;e.target.textContent='Repeat: '+['off','all','one'][repeat]};
+$('search').oninput=drawList;$('sort').onchange=drawNotes;
+const sure=(id,fn)=>{const b=$(id),label=b.textContent;let t;b.onclick=()=>{if(b.dataset.sure){clearTimeout(t);delete b.dataset.sure;b.textContent=label;fn()}else{b.dataset.sure=1;b.textContent='Tap again to confirm';t=setTimeout(()=>{delete b.dataset.sure;b.textContent=label},3000)}}};
+sure('clear',()=>{hist=[];save('hist',hist);drawHist()});
+sure('delPl',()=>{pls=pls.filter(p=>p.id!==view);if(playing===view)playing='all';view='all';keep()});
+sure('wipe',()=>{notes={};save('notes',notes);drawNotes()});
+$('form').onsubmit=e=>{e.preventDefault();const text=$('text').value.trim();if(!cur){flash('Open a file first');return}if(!text)return;(notes[cur.id]=notes[cur.id]||[]).push({t:v.currentTime,text,at:Date.now()});save('notes',notes);$('text').value='';drawNotes()};
+$('helpBtn').onclick=()=>$('help').showModal();
+document.addEventListener('keydown',e=>{
+ if(e.ctrlKey||e.metaKey||e.altKey||$('help').open||$('pick').open)return;
+ const a=e.target;if(a.matches('textarea,select,input:not([type=range]),#spdRange'))return;
+ if(a.matches('button,input[type=file]')&&e.key==='Enter')return;
+ const k=e.key.length===1?e.key.toLowerCase():e.key;let hit=true;
+ if(e.shiftKey&&k==='n')step(1);else if(e.shiftKey&&k==='p')step(-1);
+ else if(k===' '||k==='k')toggle();else if(k==='j')skip(-1);else if(k==='l')skip(1);
+ else if(k==='ArrowLeft')skip(-1);else if(k==='ArrowRight')skip(1);
+ else if(k==='ArrowUp')volume(.05);else if(k==='ArrowDown')volume(-.05);
+ else if(k==='m')v.muted=!v.muted;else if(k==='f')full();else if(k==='t')theater();else if(k==='i')mini();
+ else if(k==='Home')v.currentTime=0;else if(k==='End'){if(v.duration)v.currentTime=v.duration}
+ else if((k===','||k==='.')&&v.paused)seekBy(k===','?-1/30:1/30);
+ else if(k==='<')faster(-1);else if(k==='>')faster(1);
+ else if(k==='/'){sidebar(false);show('queue');$('search').focus()}else if(k==='?')$('help').showModal();
+ else if(k==='Escape'){spd(false);theater(false);$('player').classList.remove('mini')}else hit=false;
+ if(hit)e.preventDefault()});
+if('mediaSession'in navigator){const on=(a,f)=>{try{navigator.mediaSession.setActionHandler(a,f)}catch(e){}};
+ on('play',()=>v.play());on('pause',()=>v.pause());on('previoustrack',()=>step(-1));on('nexttrack',()=>step(1));on('seekbackward',()=>skip(-1));on('seekforward',()=>skip(1))}
+document.addEventListener('keyup',e=>{if(e.key!==' '||e.ctrlKey||e.metaKey||e.altKey||$('help').open||$('pick').open)return;if(!e.target.matches('textarea,select,input:not([type=range]),#spdRange'))e.preventDefault()});
+addEventListener('pagehide',remember);
+function apply(){const t=set.theme==='system'?hostTheme:set.theme;t?root.setAttribute('data-theme',t):root.removeAttribute('data-theme');root.dataset.acc=set.acc;$('back').textContent='↺ '+set.skip;$('fwd').textContent='↻ '+set.skip}
+['theme','acc','speed','hold','skip','auto','resume'].forEach(k=>{const c=$('s-'+k),box=c.type==='checkbox';box?c.checked=set[k]:c.value=set[k];
+ c.onchange=()=>{set[k]=box?c.checked:(k==='theme'||k==='acc')?c.value:+c.value;save('set',set);apply();if(k==='speed')setSpeed(set.speed)}});
+const note=t=>{$('sleepNote').textContent=t;$('sleepNote').hidden=!t};
+function resetSleep(){clearTimeout(sleeper);stopAtEnd=false;$('s-sleep').value='0';$('customRow').hidden=true;note('')}
+function sleepFor(m){clearTimeout(sleeper);const at=new Date(Date.now()+m*60000);note('Playback stops at '+at.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}));sleeper=setTimeout(()=>{v.pause();resetSleep();flash('Sleep timer ended')},m*60000)}
+$('s-sleep').onchange=e=>{const x=e.target.value;clearTimeout(sleeper);stopAtEnd=x==='end';$('customRow').hidden=x!=='custom';
+ if(x==='end')note('Playback stops when this file ends');else if(x==='custom'){note('Enter the number of minutes');$('s-mins').value='';$('s-mins').focus()}else if(+x)sleepFor(+x);else note('')};
+$('s-mins').onchange=e=>{const m=Math.round(+e.target.value);if(m>=1&&m<=720)sleepFor(m);else{clearTimeout(sleeper);note('Enter a number from 1 to 720')}};
+
+// In fullscreen the controls hide after a moment; touching the screen brings them back
+let idleT,wokeOnly=false;const box=$('player');
+const overlayOn=()=>!!document.fullscreenElement||(matchMedia('(min-width:821px)').matches&&!box.classList.contains('mini'));
+const wake=()=>{clearTimeout(idleT);box.classList.remove('idle');if(overlayOn()&&!v.paused)idleT=setTimeout(()=>{if(!$('spdPanel').hidden)wake();else box.classList.add('idle')},document.fullscreenElement?800:2500)};
+let popT;const pop=()=>{box.classList.add('show');clearTimeout(popT);popT=setTimeout(()=>box.classList.remove('show'),2500)};
+box.addEventListener('pointerdown',()=>{wokeOnly=box.classList.contains('idle');wake();pop()},true);
+['pointermove','input','change'].forEach(n=>box.addEventListener(n,wake));
+document.addEventListener('fullscreenchange',()=>{wake()});document.addEventListener('keydown',wake);
+v.addEventListener('play',wake);v.addEventListener('pause',wake);
+
+// Sidebar width: drag the bar on its left edge, arrow keys nudge it, double-click resets
+const grip=$('grip'),mainEl=$('app');
+const setW=w=>{const max=Math.max(260,Math.min(700,mainEl.clientWidth-340));w=Math.round(Math.min(max,Math.max(240,w)));mainEl.style.setProperty('--sw',w+'px');document.documentElement.style.setProperty('--sw',w+'px');return w};
+const curW=()=>$('app').querySelector('aside').getBoundingClientRect().width;
+let sw=load('sw',0);if(sw)setW(sw);
+grip.onpointerdown=e=>{e.preventDefault();grip.setPointerCapture(e.pointerId);grip.classList.add('drag')};
+grip.onpointermove=e=>{if(!grip.classList.contains('drag'))return;const r=mainEl.getBoundingClientRect(),pad=parseFloat(getComputedStyle(mainEl).paddingRight)||16;sw=setW(r.right-pad-e.clientX+5)};
+grip.onpointerup=grip.onpointercancel=()=>{grip.classList.remove('drag');if(sw)save('sw',sw)};
+grip.ondblclick=()=>{sw=0;mainEl.style.removeProperty('--sw');document.documentElement.style.removeProperty('--sw');save('sw',0)};
+grip.onkeydown=e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();e.stopPropagation();sw=setW(curW()+(e.key==='ArrowLeft'?24:-24));save('sw',sw)}};
+
+// Video gestures: tap plays or pauses, double-tap a side skips, press and hold speeds up
+const stage=$('stage');let holdT,tapT,held=false,down=null,lastTap=0,lastSide=0;
+const release=()=>{clearTimeout(holdT);if(held){held=false;v.playbackRate=speedNow;$('flash').hidden=true;return true}return false};
+stage.onpointerdown=e=>{if(e.button)return;down={x:e.clientX,y:e.clientY};holdT=setTimeout(()=>{if(cur&&!v.paused){held=true;v.playbackRate=set.hold;flash(set.hold+'x while holding');clearTimeout(timer)}},450)};
+stage.onpointerup=e=>{if(!down)return;const moved=Math.hypot(e.clientX-down.x,e.clientY-down.y)>12;down=null;if(release()||moved)return;if(wokeOnly){wokeOnly=false;return}
+ const r=stage.getBoundingClientRect(),p=(e.clientX-r.left)/r.width,side=p<.33?-1:p>.67?1:0,now=Date.now(),dbl=now-lastTap<300&&side===lastSide;lastTap=now;lastSide=side;
+ if(!cur){toggle();return}clearTimeout(tapT);if(dbl)side?skip(side):full();else tapT=setTimeout(toggle,300)};
+stage.onpointercancel=stage.onpointerleave=()=>{down=null;release()};stage.oncontextmenu=e=>e.preventDefault();
+
+const sidebar=off=>{$('app').classList.toggle('noside',off);$('side').textContent=off?'Show sidebar':'Hide sidebar';$('side').setAttribute('aria-pressed',off);save('noside',off)};
+$('side').onclick=()=>sidebar(!$('app').classList.contains('noside'));sidebar(load('noside',false));
+const pill=$('pill');
+function movePill(snap){const b=document.querySelector('nav button[aria-selected="true"]');if(!b||!b.offsetWidth)return;pill.classList.toggle('snap',!!snap);pill.style.transform='translate('+b.offsetLeft+'px,'+b.offsetTop+'px)';pill.style.width=b.offsetWidth+'px';pill.style.height=b.offsetHeight+'px';if(snap){void pill.offsetWidth;pill.classList.remove('snap')}}
+if(window.ResizeObserver)new ResizeObserver(()=>movePill(true)).observe(document.querySelector('nav'));
+const tabs=document.querySelectorAll('[data-go]');
+const show=name=>{tabs.forEach(b=>b.setAttribute('aria-selected',b.dataset.go===name));document.querySelectorAll('[data-tab]').forEach(s=>s.hidden=s.dataset.tab!==name);save('tab',name);movePill()};
+tabs.forEach(b=>b.onclick=()=>show(b.dataset.go));
+theater(load('theater',false),true);show(load('tab','queue'));movePill(true);apply();drawList();drawFavs();drawHist();drawNotes();
+</script>
+
+</body></html>
